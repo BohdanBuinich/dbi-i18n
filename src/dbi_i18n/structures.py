@@ -56,6 +56,7 @@ class RuntimeStorageAddresses:
 
     lock: int
     retry_count: int
+    state_ready: int
     initialized: int
     table_pointer: int
     end: int

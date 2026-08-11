@@ -65,7 +65,7 @@ sdmc:/switch/DBI/missing_translations.csv
 src/dbi_i18n/
     header.py        NRO0 header parsing
     nacp.py          NACP version/author metadata
-    layout.py        file-section layout, code-cave discovery, MOD0 BSS extension
+    layout.py        file-section layout and code-cave discovery
     linking.py       AArch64 branch-with-link encoding and patching
     signatures.py    byte-pattern signatures for DBI's core helpers
     hooks.py         hook-site discovery and address resolution
@@ -92,3 +92,7 @@ mypy
 ## Credits
 
 Thanks to [Morce3232](https://github.com/Morce3232/) for the inspiration.
+
+Thanks to [dev-chin](https://github.com/dev-chin/) for identifying that
+launcher-reused memory can leave the runtime hook's BSS state holding a
+previous homebrew app's leftover bytes.

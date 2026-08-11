@@ -37,6 +37,9 @@ _load_table_once:
     stp     x21, x22, [sp, #0x20]
     stp     x23, x24, [sp, #0x30]
 
+    /* Self-heal launcher-leftover lock/retry state before reading either. */
+    bl      _ensure_state_init
+
     /* Build the runtime "DBITRANS" sentinel without embedding it as data. */
 {load_constant_64("x20", TABLE_READY_SENTINEL)}\
 

@@ -23,6 +23,7 @@ from .format import (
     load_constant_64,
 )
 from .loader import build_load_table_asm
+from .state_init import build_ensure_state_init_asm
 
 
 def generate_asm(addresses: PatchAddresses, debug_mode: DebugMode = DebugMode.NONE) -> str:
@@ -59,6 +60,7 @@ def generate_asm(addresses: PatchAddresses, debug_mode: DebugMode = DebugMode.NO
     debug_miss_filter = build_miss_filter_asm(debug_file)
     debug_miss_trace = "" if debug_file else debug.miss
     load_table = build_load_table_asm(debug)
+    state_init = build_ensure_state_init_asm()
     return f"""\
 /*
  * DBI NRO Translation Hook
@@ -194,6 +196,8 @@ _post_hook:
 
 {load_table}
 
+{state_init}
+
 /*
  * _shared_lookup(x0=utf8_ptr, x1=utf8_len) -> (x0=tr_ptr or 0, x1=tr_len)
  *
@@ -216,6 +220,9 @@ _shared_lookup:
 
     mov     x22, x0                     /* preserve utf8_ptr */
     mov     x23, x1                     /* preserve utf8_len */
+
+    /* Self-heal launcher-leftover lock/retry state before reading either. */
+    bl      _ensure_state_init
 
 {debug.lookup}\
     /* File I/O can trigger string conversion; never translate or dump recursively. */

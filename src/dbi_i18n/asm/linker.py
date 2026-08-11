@@ -45,9 +45,11 @@ memcpy_func         = 0x{addresses.memcpy:x};
 hook_resume         = 0x{addresses.string_resume:x};
 loader_resume       = 0x{addresses.loader_resume:x};
 
-/* BSS storage: recursion guard, retry counter, magic sentinel, table pointer */
+/* BSS storage: recursion guard, retry counter, state-ready sentinel, */
+/* loaded-table sentinel, table pointer */
 table_lock_bss  = 0x{storage.lock:x};
 table_retry_bss = 0x{storage.retry_count:x};
+table_state_bss = 0x{storage.state_ready:x};
 table_init_bss  = 0x{storage.initialized:x};
 table_ptr_bss   = 0x{storage.table_pointer:x};
 """

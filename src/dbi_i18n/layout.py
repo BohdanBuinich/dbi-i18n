@@ -9,14 +9,21 @@ from .errors import BinaryFormatError
 from .header import NroSections, parse_header
 from .structures import RuntimeStorageAddresses
 
-BSS_STORAGE_MARGIN = 40
+BSS_STORAGE_MARGIN = 48
 CODE_ALIGNMENT = 8
 
 # Runtime BSS layout relative to the reserved base address:
 #   +0x00  u32 recursion lock
 #   +0x04  u32 invalid-table retry count
-#   +0x08  u64 initialized sentinel
-#   +0x10  u64 persistent table pointer
+#   +0x08  u64 state-ready sentinel: gates a one-time zero of lock/retry so
+#          launcher-dependent leftover memory can never be mistaken for a
+#          valid lock or exhausted retry count
+#   +0x10  u64 initialized sentinel: set once a table has loaded
+#   +0x18  u64 persistent table pointer
+#
+# Only lock/retry/state-ready need explicit self-initialization: initialized
+# and table pointer are already safe when uninitialized, since they are only
+# trusted after the state-ready-gated initialized sentinel matches exactly.
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,9 +41,13 @@ class PatchLayout:
 def bss_storage_addresses(sections: NroSections) -> RuntimeStorageAddresses:
     """Reserve aligned BSS slots without extending the NRO file image.
 
-    The state occupies 24 bytes near the end of BSS: a 32-bit recursion lock,
-    a 32-bit invalid-table retry count, an 8-byte initialized sentinel, and an
-    8-byte pointer to the persistent translation table.
+    The state occupies 32 bytes near the end of BSS: a 32-bit recursion lock,
+    a 32-bit invalid-table retry count, an 8-byte state-ready sentinel, an
+    8-byte initialized sentinel, and an 8-byte pointer to the persistent
+    translation table. This region is never explicitly cleared by DBI's own
+    startup code, so it may hold leftover memory from a launcher's previous
+    homebrew; the hook self-initializes lock/retry at runtime instead of
+    relying on it being zero.
     """
     if sections.bss_size < BSS_STORAGE_MARGIN:
         raise BinaryFormatError(f"BSS is too small for runtime state: {sections.bss_size} bytes")
@@ -45,9 +56,10 @@ def bss_storage_addresses(sections: NroSections) -> RuntimeStorageAddresses:
     return RuntimeStorageAddresses(
         lock=base,
         retry_count=base + 4,
-        initialized=base + 8,
-        table_pointer=base + 16,
-        end=base + 24,
+        state_ready=base + 8,
+        initialized=base + 16,
+        table_pointer=base + 24,
+        end=base + 32,
     )
 
 
@@ -94,5 +106,6 @@ def log_layout(layout: PatchLayout) -> None:
     log.step(f"BSS:     0x{layout.data_end:x}-0x{layout.bss_end:x}")
     log.step(
         f"BSS table: lock=0x{storage.lock:x} retry=0x{storage.retry_count:x} "
-        f"init=0x{storage.initialized:x} ptr=0x{storage.table_pointer:x}"
+        f"state_ready=0x{storage.state_ready:x} init=0x{storage.initialized:x} "
+        f"ptr=0x{storage.table_pointer:x}"
     )
