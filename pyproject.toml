@@ -3,17 +3,32 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "dbi-translation-patcher"
+name = "dbi-i18n-patch"
 version = "0.1.0"
-description = "Build an SD-card translation hook and table for DBI NRO binaries"
-requires-python = ">=3.11"
+description = "Patches DBI NRO binaries to load translations at runtime"
+requires-python = ">=3.12"
 dependencies = ["zstandard>=0.23,<1"]
 
 [project.scripts]
-dbi-translation-patcher = "dbi_patcher.cli:main"
+dbi-i18n-patch = "dbi_i18n.cli:main"
+
+[project.optional-dependencies]
+dev = ["ruff>=0.6", "mypy>=1.11"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["src"]

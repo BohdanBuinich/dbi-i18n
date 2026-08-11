@@ -8,8 +8,12 @@ from pathlib import Path
 
 from . import log
 
-
-NRO_MAGIC = b"NRO0"
+MAGIC = b"NRO0"
+HEADER_SIZE = 0x40
+MAGIC_OFFSET = 0x10
+FILE_SIZE_OFFSET = 0x18
+SECTIONS_OFFSET = 0x20
+SECTION_FIELD_COUNT = 7
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,14 +30,14 @@ class NroSections:
     file_size: int
 
 
-def parse_nro_header(data: bytes) -> NroSections | None:
+def parse_header(data: bytes) -> NroSections | None:
     """Parse the fixed NRO0 header, returning ``None`` for invalid data."""
-    if len(data) < 0x40 or data[0x10:0x14] != NRO_MAGIC:
+    if len(data) < HEADER_SIZE or data[MAGIC_OFFSET : MAGIC_OFFSET + len(MAGIC)] != MAGIC:
         return None
 
-    file_size = struct.unpack_from("<I", data, 0x18)[0]
+    file_size = struct.unpack_from("<I", data, FILE_SIZE_OFFSET)[0]
     text_offset, text_size, ro_offset, ro_size, data_offset, data_size, bss_size = (
-        struct.unpack_from("<7I", data, 0x20)
+        struct.unpack_from(f"<{SECTION_FIELD_COUNT}I", data, SECTIONS_OFFSET)
     )
     sections = NroSections(
         text_offset=text_offset,
@@ -53,7 +57,7 @@ def parse_nro_header(data: bytes) -> NroSections | None:
     return sections
 
 
-def parse_nro_file(path: Path) -> NroSections | None:
+def parse_file(path: Path) -> NroSections | None:
     """Read and parse an NRO header from ``path``."""
     with path.open("rb") as stream:
-        return parse_nro_header(stream.read(0x80))
+        return parse_header(stream.read(HEADER_SIZE))

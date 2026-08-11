@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import zstandard
 
-from .errors import DataError
-
+from .errors import BinaryFormatError
 
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 GLYPH_SIZE = 32
@@ -15,7 +15,17 @@ GLYPH_COUNT = 65_536
 FONT_SIZE = GLYPH_SIZE * GLYPH_COUNT
 COMPRESSION_LEVEL = 18
 
-UKRAINIAN_CODEPOINTS = frozenset((0x0404, 0x0406, 0x0407, 0x0454, 0x0456, 0x0457))
+MIRRORED_GLYPHS = (
+    (0x042D, 0x0404),  # Cyrillic capital E -> Ukrainian capital Ye
+    (0x044D, 0x0454),  # Cyrillic small e -> Ukrainian small ye
+)
+COPIED_GLYPHS = (
+    (0x0049, 0x0406),  # Latin I -> Ukrainian capital I
+    (0x0069, 0x0456),  # Latin i -> Ukrainian small i
+    (0x00CF, 0x0407),  # Latin I with diaeresis -> Ukrainian capital Yi
+    (0x00EF, 0x0457),  # Latin i with diaeresis -> Ukrainian small yi
+)
+UKRAINIAN_CODEPOINTS = frozenset(destination for _, destination in MIRRORED_GLYPHS + COPIED_GLYPHS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +38,7 @@ class CompressedFont:
     has_checksum: bool
 
 
-def _zstd_offsets(data: bytes | bytearray):
+def _zstd_offsets(data: bytes | bytearray) -> Iterator[int]:
     start = 0
     while True:
         offset = data.find(ZSTD_MAGIC, start)
@@ -62,13 +72,13 @@ def find_embedded_font(data: bytes | bytearray) -> CompressedFont | None:
     ]
     if len(matches) > 1:
         offsets = ", ".join(f"0x{frame.offset:x}" for frame in matches)
-        raise DataError(f"Embedded bitmap font is ambiguous: {offsets}")
+        raise BinaryFormatError(f"Embedded bitmap font is ambiguous: {offsets}")
     return matches[0] if matches else None
 
 
 def _glyph_offset(codepoint: int) -> int:
     if not 0 <= codepoint < GLYPH_COUNT:
-        raise DataError(f"Glyph codepoint is outside the BMP: U+{codepoint:X}")
+        raise BinaryFormatError(f"Glyph codepoint is outside the BMP: U+{codepoint:X}")
     return codepoint * GLYPH_SIZE
 
 
@@ -96,24 +106,19 @@ def copy_mirrored_glyph(font: bytearray, source: int, destination: int) -> None:
         source_row = source_offset + row * 2
         destination_row = destination_offset + row * 2
         value = int.from_bytes(font[source_row : source_row + 2], "little")
-        font[destination_row : destination_row + 2] = _reverse_16_bits(value).to_bytes(
-            2,
-            "little",
-        )
+        font[destination_row : destination_row + 2] = _reverse_16_bits(value).to_bytes(2, "little")
 
 
 def patch_ukrainian_glyphs(font: bytes) -> bytes:
     """Derive Ukrainian glyphs from equivalent glyphs already in the font."""
     if len(font) != FONT_SIZE:
-        raise DataError(f"Unexpected bitmap font size: {len(font)}")
+        raise BinaryFormatError(f"Unexpected bitmap font size: {len(font)}")
 
     patched = bytearray(font)
-    copy_mirrored_glyph(patched, 0x042D, 0x0404)  # Э -> Є
-    copy_mirrored_glyph(patched, 0x044D, 0x0454)  # э -> є
-    copy_glyph(patched, 0x0049, 0x0406)  # I -> І
-    copy_glyph(patched, 0x0069, 0x0456)  # i -> і
-    copy_glyph(patched, 0x00CF, 0x0407)  # Ï -> Ї
-    copy_glyph(patched, 0x00EF, 0x0457)  # ï -> ї
+    for source, destination in MIRRORED_GLYPHS:
+        copy_mirrored_glyph(patched, source, destination)
+    for source, destination in COPIED_GLYPHS:
+        copy_glyph(patched, source, destination)
     return bytes(patched)
 
 
@@ -137,7 +142,7 @@ def patch_ukrainian_font(data: bytearray) -> bool:
 
     compressed = _compress_font(patched_font, embedded.has_checksum)
     if len(compressed) > embedded.compressed_size:
-        raise DataError(
+        raise BinaryFormatError(
             "Patched font does not fit its compressed frame slot: "
             f"{len(compressed)} > {embedded.compressed_size} bytes"
         )
@@ -149,5 +154,5 @@ def patch_ukrainian_font(data: bytearray) -> bool:
     # to the old frame and is intentionally left untouched.
     verified = _decompress_frame(data, start)
     if verified is None or verified.raw != patched_font:
-        raise DataError("Repacked font failed verification")
+        raise BinaryFormatError("Repacked font failed verification")
     return True
