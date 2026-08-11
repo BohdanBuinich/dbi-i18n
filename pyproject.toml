@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dbi-translation-patcher"
+version = "0.1.0"
+description = "Build an SD-card translation hook and table for DBI NRO binaries"
+requires-python = ">=3.11"
+dependencies = ["zstandard>=0.23,<1"]
+
+[project.scripts]
+dbi-translation-patcher = "dbi_patcher.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

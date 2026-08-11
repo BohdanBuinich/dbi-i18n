@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+build/
+dist/
+
+# Local environments and editors
+.venv/
+.idea/
+.vscode/
+.DS_Store
+
+# Generated patcher output and local binary inputs
+bin/
+translate/
+*.nro
+*.elf
+*.o
+*.map
+
+# Recovery and temporary files
+recovery/
+*.bak
+*.tmp
